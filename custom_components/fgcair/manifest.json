@@ -1,0 +1,12 @@
+{
+  "domain": "fgcair",
+  "name": "FGCAir Conditioner",
+  "config_flow": true,
+  "documentation": "https://example.com",
+  "integration_type": "device",
+  "iot_class": "cloud_polling",
+  "requirements": ["aiohttp"],
+  "dependencies": [],
+  "codeowners": ["@tony"],
+  "version": "1.0.0"
+}

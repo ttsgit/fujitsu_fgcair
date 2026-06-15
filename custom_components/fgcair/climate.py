@@ -6,29 +6,28 @@ import logging
 
 from homeassistant.components.climate import (
     ClimateEntity,
-    ClimateEntityFeature,
     UnitOfTemperature,
-    ATTR_TEMPERATURE,
 )
 from homeassistant.components.climate.const import (
     HVACMode,
     ClimateEntityFeature,
-    FAN_AUTO, 
-    FAN_LOW, 
-    FAN_MEDIUM, 
+    FAN_AUTO,
+    FAN_LOW,
+    FAN_MEDIUM,
     FAN_HIGH,
 )
+from homeassistant.const import ATTR_TEMPERATURE
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import (
-    DOMAIN,              
+    DOMAIN,
     Mode,
     FanSpeed,
-    FAN_SILENT, 
-    FAN_MEDIUM_LOW, 
+    FAN_SILENT,
+    FAN_MEDIUM_LOW,
     FAN_MEDIUM_HIGH,
     TEMP_MIN,
     TEMP_MAX,
@@ -60,6 +59,7 @@ FAN_MODES = {
 }
 FAN_MODES_REVERSE = {v: k for k, v in FAN_MODES.items()}
 
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -69,6 +69,7 @@ async def async_setup_entry(
     coordinator = FGCairCoordinator(hass, entry.runtime_data, entry)
     await coordinator.async_config_entry_first_refresh()
     async_add_entities([FGCairClimate(coordinator, entry.data["device_id"], entry)])
+
 
 class FGCairClimate(CoordinatorEntity[FGCairCoordinator], ClimateEntity):
     """Representation of a FGCair climate device."""
@@ -125,12 +126,16 @@ class FGCairClimate(CoordinatorEntity[FGCairCoordinator], ClimateEntity):
         mode = attr.get("Mode_indoor_PK4")
         power = attr.get("Power_indoor_PK4")
 
+        # Only cache mode if it maps to a known HA mode
         if mode is not None:
-            self._last_known_state["Mode_indoor_PK4"] = mode
+            if mode in HVAC_MODES:
+                self._last_known_state["Mode_indoor_PK4"] = mode
+            else:
+                _LOGGER.warning("Unknown HVAC mode from device: %s", mode)
         if power is not None:
             self._last_known_state["Power_indoor_PK4"] = power
 
-        # Use cached value if missing
+        # Use cached values if API returns None
         cached_power = self._last_known_state.get("Power_indoor_PK4", 0)
         cached_mode = self._last_known_state.get("Mode_indoor_PK4")
 
@@ -144,7 +149,11 @@ class FGCairClimate(CoordinatorEntity[FGCairCoordinator], ClimateEntity):
         attr = self.coordinator.data.get("attr") or {}
         fan_mode = attr.get("Speed_indoor_PK4")
         if fan_mode is not None:
-            self._last_known_state["Speed_indoor_PK4"] = FAN_MODES.get(fan_mode)
+            mapped = FAN_MODES.get(fan_mode)
+            if mapped is not None:
+                self._last_known_state["Speed_indoor_PK4"] = mapped
+            else:
+                _LOGGER.warning("Unknown fan speed from device: %s", fan_mode)
         return self._last_known_state.get("Speed_indoor_PK4")
 
     async def async_set_temperature(self, **kwargs: Any) -> None:
@@ -160,19 +169,27 @@ class FGCairClimate(CoordinatorEntity[FGCairCoordinator], ClimateEntity):
         """Set HVAC mode."""
         if hvac_mode == HVACMode.OFF:
             await self.coordinator.api.async_set_power(0)
-            await self.coordinator.async_request_refresh()
         else:
             mode = HVAC_MODES_REVERSE.get(hvac_mode)
-            await self.coordinator.api.async_set_mode(mode.value)
-            await self.coordinator.api.async_set_power(1)
-            await self.coordinator.async_request_refresh()
+            if mode is None:
+                _LOGGER.error("Cannot map HA mode %s to device mode", hvac_mode)
+                return
+            try:
+                await self.coordinator.api.async_set_mode(mode.value)
+                await self.coordinator.api.async_set_power(1)
+            except Exception:
+                _LOGGER.exception("Failed to set HVAC mode to %s", hvac_mode)
+                raise
+        await self.coordinator.async_request_refresh()
 
     async def async_set_fan_mode(self, fan_mode: str) -> None:
         """Set fan mode."""
-        mode = FAN_MODES_REVERSE.get(fan_mode)  
+        mode = FAN_MODES_REVERSE.get(fan_mode)
+        if mode is None:
+            _LOGGER.error("Cannot map HA fan mode %s to device fan speed", fan_mode)
+            return
         await self.coordinator.api.async_set_fan_mode(mode.value)
         await self.coordinator.async_request_refresh()
-
 
     async def async_turn_off(self):
         """Turn the entity off."""

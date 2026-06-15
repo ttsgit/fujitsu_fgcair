@@ -1,5 +1,4 @@
 """Constants for the FGCair integration."""
-from enum import StrEnum
 
 DOMAIN: str = "fgcair"
 
@@ -18,22 +17,34 @@ TARGET_TEMPERATURE_STEP: float = 0.5
 # Update interval in seconds
 UPDATE_INTERVAL = 60
 
+# ── Mode & FanSpeed enums ──────────────────────────────────────────
+# Values are Chinese strings because the FGCAir (Gizwits) API
+# expects Chinese text for mode/fan-speed fields.
+# These enum values are sent directly to the device API.
+# Mapping to Home Assistant's standard HVAC/fan modes is handled
+# in climate.py via HVAC_MODES / FAN_MODES dicts.
+
+from enum import StrEnum
+
+
 class Mode(StrEnum):
-    """HVAC mode for FGCAir climate devices."""
+    """HVAC mode for FGCAir climate devices (API values in Chinese)."""
+
     # Heating
     Heat = "制热"
     # Cooling
     Cool = "制冷"
-    # The temperature is set based on a schedule, learned behavior, AI or some
-    # other related mechanism. User is not able to adjust the temperature
+    # Auto mode (schedule / AI-driven)
     Auto = "自动"
-    # Device is in Dry/Humidity mode
+    # Dehumidification
     Dry = "除湿"
-    # Only the fan is on, not fan and another mode like cool
+    # Fan only (ventilation)
     Fan_Only = "通风"
 
+
 class FanSpeed(StrEnum):
-    """HVAC fan mode for FGCAir climate devices."""
+    """Fan speed for FGCAir climate devices (API values in Chinese)."""
+
     Auto = "自动"
     Silent = "静音"
     Low = "低速"

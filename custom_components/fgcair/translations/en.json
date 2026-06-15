@@ -1,0 +1,22 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "FGCAir Conditioner",
+        "description": "Enter your FGCAir device credentials.",
+        "data": {
+          "appid": "App ID",
+          "username": "Username",
+          "password": "Password",
+          "device_id": "Device ID (MAC address)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect. Please check your App ID, Username, Password, and Device ID."
+    },
+    "abort": {
+      "already_configured": "This device is already configured."
+    }
+  }
+}

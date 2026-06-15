@@ -2,7 +2,7 @@
   "domain": "fgcair",
   "name": "FGCAir Conditioner",
   "config_flow": true,
-  "documentation": "https://example.com",
+  "documentation": "https://github.com/home-assistant/core",
   "integration_type": "device",
   "iot_class": "cloud_polling",
   "requirements": ["aiohttp"],

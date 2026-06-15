@@ -1,0 +1,22 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "FGCAir 空调",
+        "description": "请输入 FGCAir 设备的凭证信息。",
+        "data": {
+          "appid": "App ID",
+          "username": "用户名",
+          "password": "密码",
+          "device_id": "设备 ID（MAC 地址）"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "无法连接，请检查 App ID、用户名、密码和设备 ID 是否正确。"
+    },
+    "abort": {
+      "already_configured": "该设备已经配置过了。"
+    }
+  }
+}

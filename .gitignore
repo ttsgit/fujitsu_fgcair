@@ -1,0 +1,16 @@
+# 敏感文件与抓包
+*.pcap
+*.pcapng
+captured.bin
+*.apk
+
+# Python
+__pycache__/
+*.py[cod]
+.env/
+.venv/
+
+# HA 缓存
+.fgcair_token.json
+.fgcair_state.json
+.fgcair_mqtt_cache.json

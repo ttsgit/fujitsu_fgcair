@@ -5,8 +5,13 @@
   "documentation": "https://github.com/home-assistant/core",
   "integration_type": "device",
   "iot_class": "cloud_polling",
-  "requirements": ["aiohttp"],
+  "requirements": [
+    "aiohttp",
+    "paho-mqtt"
+  ],
   "dependencies": [],
-  "codeowners": ["@tony"],
+  "codeowners": [
+    "@tony"
+  ],
   "version": "1.0.0"
 }

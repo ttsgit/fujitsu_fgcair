@@ -3,7 +3,7 @@
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.const import Platform
-from .const import DOMAIN
+from .const import DOMAIN, UPDATE_INTERVAL
 from .gizwits_api import GizwitsAPI
 
 
@@ -17,8 +17,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         password=entry.data["password"],
         device_id=entry.data["device_id"],
     )
-    # Initial login to obtain token
+    # Initial login to obtain gizwits token (REST + MQTT 共用)
     await api.async_login()
+    # Start MQTT state listener (设备状态通过 MQTT 读取)
+    await api.async_start_mqtt(query_interval=UPDATE_INTERVAL)
 
     entry.runtime_data = api
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

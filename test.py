@@ -1,5 +1,5 @@
 """
-FGCAir API 测试脚本 — 通过用户名密码登录获取 token
+FGCAir API 测试脚本 — 新平台登录 + MQTT 状态读取 + REST 控制
 
 用法:
   python3 test.py <appid> <username> <password> <device_id>
@@ -8,7 +8,8 @@ FGCAir API 测试脚本 — 通过用户名密码登录获取 token
 环境变量:
   export FGCAIR_APPID=xxx
   export FGCAIR_USERNAME=xxx
-  export FGCAIR_PASSWORD=***  export FGCAIR_DEVICE_ID=xxx
+  export FGCAIR_PASSWORD=xxx
+  export FGCAIR_DEVICE_ID=xxx
   python3 test.py
 """
 
@@ -21,18 +22,20 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "custom_components", 
 
 from gizwits_api import GizwitsAPI
 
+DEFAULT_APPID = "56f717d9c96145a3a517d96c0e35853e"
+
 
 def get_credentials():
     args = sys.argv[1:]
     if len(args) >= 4:
         return args[0], args[1], args[2], args[3]
 
-    appid = os.environ.get("FGCAIR_APPID") or input("App ID: ").strip()
+    appid = os.environ.get("FGCAIR_APPID") or input(f"App ID [{DEFAULT_APPID}]: ").strip() or DEFAULT_APPID
     username = os.environ.get("FGCAIR_USERNAME") or input("Username: ").strip()
     password = os.environ.get("FGCAIR_PASSWORD") or input("Password: ").strip()
-    device_id = os.environ.get("FGCAIR_DEVICE_ID") or input("Device ID: ").strip()
+    device_id = os.environ.get("FGCAIR_DEVICE_ID") or input("Device ID (室内机 did): ").strip()
 
-    if not all([appid, username, password, device_id]):
+    if not all([username, password, device_id]):
         print("❌ 缺少参数，用法: python3 test.py <appid> <username> <password> <device_id>")
         sys.exit(1)
 
@@ -40,20 +43,25 @@ def get_credentials():
 
 
 def mask(s: str, keep: int = 4) -> str:
+    if s is None:
+        return "None"
     if len(s) <= keep * 2:
         return "*" * len(s)
     return s[:keep] + "*" * (len(s) - keep * 2) + s[-keep:]
 
 
 async def test_login(api: GizwitsAPI):
-    """测试登录获取 token."""
+    """测试新平台登录."""
     print(f"\n{'='*60}")
-    print("[1] 登录获取 Token (POST /app/login)")
+    print("[1] 新平台登录 (POST app.fgcawx.com:20083/app/user/core/login)")
     try:
         await api.async_login()
         print(f"✅ 登录成功")
-        print(f"   token:      {mask(api._token, 6)}")
-        print(f"   expire_at:  {api._expire_at}")
+        print(f"   gizwitsUid:  {api.gizwits_uid}")
+        print(f"   gizwitsToken:{mask(api.gizwits_token, 6)}")
+        print(f"   fuitsuToken: {mask(api.fuitsu_token, 6)}")
+        print(f"   appid:       {api.appid}")
+        print(f"   expire_at:   {api.expire_at}")
     except Exception as e:
         print(f"❌ 登录失败: {e}")
         return False
@@ -61,22 +69,24 @@ async def test_login(api: GizwitsAPI):
 
 
 async def test_get_status(api: GizwitsAPI):
-    """测试获取设备状态."""
+    """测试 MQTT 状态读取."""
     print(f"\n{'='*60}")
-    print("[2] 获取设备状态 (GET /app/devdata/{did}/latest)")
-    print(f"    使用 _common_headers（不含 Content-Type）")
-
-    data = await api.async_get_status()
-    if data is not None:
-        print("✅ 成功:")
-        print(json.dumps(data, indent=2, ensure_ascii=False))
-        attr = data.get("attr", {})
-        if attr:
-            print(f"\n设备状态:")
-            for key, value in attr.items():
-                print(f"  {key}: {value}")
-    else:
-        print("❌ 获取失败，请查看上方日志")
+    print("[2] 状态读取（MQTT 8883，需空调开机才响应）")
+    print(f"    查询间隔 15s，等待 45s ...")
+    try:
+        await api.async_start_mqtt(query_interval=15)
+        for i in range(3):
+            await asyncio.sleep(15)
+            data = await api.async_get_status()
+            if data and data.get("attr"):
+                print("✅ 收到状态:")
+                print(json.dumps(data, indent=2, ensure_ascii=False))
+                return True
+            print(f"    第 {i+1} 轮未收到状态（空调可能关机）")
+        print("❌ 45s 内未收到状态，请确认空调已开机")
+        return False
+    finally:
+        await api.async_stop_mqtt()
 
 
 async def test_auto_refresh(api: GizwitsAPI):
@@ -84,24 +94,23 @@ async def test_auto_refresh(api: GizwitsAPI):
     print(f"\n{'='*60}")
     print("[3] 测试 Token 自动刷新机制")
 
-    old_token = api._token
-    old_expire = api._expire_at
+    old_token = api.gizwits_token
+    old_expire = api.expire_at
 
-    # 伪造 token 即将过期，触发刷新
-    api._expire_at = 1  # Unix epoch 1 = 已过期
+    api.expire_at = 1  # 伪造过期，触发刷新
     print(f"   旧 token: {mask(old_token, 6)}")
     print(f"   伪造 expire_at = 1 → 强制触发刷新")
 
-    data = await api.async_get_status()
-    new_token = api._token
-    new_expire = api._expire_at
+    await api.async_ensure_token()
+    new_token = api.gizwits_token
+    new_expire = api.expire_at
 
     if new_token != old_token:
         print(f"✅ Token 自动刷新成功")
         print(f"   新 token: {mask(new_token, 6)}")
         print(f"   新 expire_at: {new_expire}")
     else:
-        print(f"⚠️  Token 未变化（可能未触发刷新或 API 仍返回相同 token）")
+        print(f"⚠️  Token 未变化（可能未触发刷新或服务器返回相同 token）")
 
 
 async def test_control(api: GizwitsAPI):
@@ -121,7 +130,7 @@ async def main():
     appid, username, password, device_id = get_credentials()
 
     print(f"\n{'='*60}")
-    print("FGCAir API 测试 (用户名密码登录)")
+    print("FGCAir API 测试（新平台登录 + MQTT 状态 + REST 控制）")
     print(f"App ID:    {mask(appid)}")
     print(f"Username:  {username}")
     print(f"Password:  {mask(password)}")

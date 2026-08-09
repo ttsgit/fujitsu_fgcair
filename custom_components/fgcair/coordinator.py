@@ -11,7 +11,11 @@ from .gizwits_api import GizwitsAPI
 _LOGGER = logging.getLogger(__name__)
 
 class FGCairCoordinator(DataUpdateCoordinator[dict]):
-    """Coordinator for FGCair device data."""
+    """Coordinator for FGCair device data.
+
+    状态数据来自 MQTT 监听（api.async_get_status 返回 MQTT 缓存）。
+    定时刷新仅做 token 保活与状态兜底。
+    """
 
     def __init__(self, hass: HomeAssistant, api: GizwitsAPI, config_entry: ConfigEntry) -> None:
         """Initialize the coordinator."""
@@ -25,7 +29,7 @@ class FGCairCoordinator(DataUpdateCoordinator[dict]):
         self.api = api
 
     async def _async_update_data(self) -> dict:
-        """Fetch data from the device."""
+        """Fetch data from the MQTT state cache."""
         try:
             data = await self.api.async_get_status()
         except Exception as err:

@@ -12,7 +12,7 @@ from .gizwits_api import GizwitsAPI
 
 STEP_USER_DATA_SCHEMA = vol.Schema(
     {
-        vol.Required("appid"): str,
+        vol.Required("appid", default="56f717d9c96145a3a517d96c0e35853e"): str,
         vol.Required("username"): str,
         vol.Required("password"): str,
         vol.Required("device_id"): str,

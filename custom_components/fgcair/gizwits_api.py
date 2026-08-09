@@ -53,8 +53,12 @@ _MQTT_SPEED = ["自动", "静音", "低速", "中低", "中速", "中高", "高�
 _MQTT_CLIENT_ID_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 
 
-def _mqtt_client_id(uid: str) -> str:
-    """uid -> MQTT client id（hex 转 base62，前缀 usr，总长 23）。"""
+def _mqtt_client_id(uid: str, unique: bool = False) -> str:
+    """uid -> MQTT client id（hex 转 base62，前缀 usr，总长 23）。
+
+    unique=True 时加时间戳后缀（官方 App 每次连接都生成不同 client_id，
+    服务器拒绝重复 client_id 的并发连接，固定 client_id 会触发 rc=2）。
+    """
     cleaned = "".join(ch for ch in uid if ch in _MQTT_CLIENT_ID_ALPHABET)
     if cleaned and all(ch in "0123456789abcdefABCDEF" for ch in cleaned) and len(cleaned) >= 16:
         value = int(cleaned, 16)
@@ -63,7 +67,10 @@ def _mqtt_client_id(uid: str) -> str:
             value, index = divmod(value, len(_MQTT_CLIENT_ID_ALPHABET))
             suffix = _MQTT_CLIENT_ID_ALPHABET[index] + suffix
         cleaned = suffix or "0"
-    return f"usr{cleaned[-20:].rjust(20, '0')}"
+    client_id = f"usr{cleaned[-20:].rjust(20, '0')}"
+    if unique:
+        return f"{client_id[:-4]}{int(time.time() * 1000) % 10000:04d}"
+    return client_id
 
 
 class GizwitsAPI:
@@ -99,6 +106,7 @@ class GizwitsAPI:
         self._mqtt_task: asyncio.Task | None = None
         self._mqtt_stop = asyncio.Event()
         self._mqtt_loop: asyncio.AbstractEventLoop | None = None
+        self._mqtt_client_id: str = ""
         self._query_interval: float = 60.0
 
     # ── session ───────────────────────────────────────────────────
@@ -351,7 +359,8 @@ class GizwitsAPI:
             await self.async_login()
         if self._mqtt is not None:
             await asyncio.to_thread(self._mqtt_disconnect, self._mqtt)
-        client_id = _mqtt_client_id(self.gizwits_uid)
+        client_id = _mqtt_client_id(self.gizwits_uid, unique=True)
+        self._mqtt_client_id = client_id
         username = f"2${self.appid}${self.gizwits_uid}"
         client = mqtt.Client(client_id=client_id, protocol=mqtt.MQTTv31)
         client.username_pw_set(username, self.gizwits_token)
@@ -377,12 +386,12 @@ class GizwitsAPI:
         rc = int(getattr(rc, "value", rc))
         if rc == 0:
             self._mqtt_connected = True
-            cid = _mqtt_client_id(self.gizwits_uid)
+            cid = self._mqtt_client_id
             gw = self._mqtt_gateway.get("did") if self._mqtt_gateway else ""
             _c.subscribe(f"ser2cli_res/{cid}/#", qos=0)
             _c.subscribe(f"dev2app/{gw}", qos=0)
             _c.subscribe(f"dev2app/{gw}/{cid}", qos=0)
-            _LOGGER.info("MQTT 已连接，订阅 dev2app/%s", gw)
+            _LOGGER.info("MQTT 已连接 client_id=%s 订阅 dev2app/%s", cid, gw)
         else:
             _LOGGER.warning("MQTT 连接被拒绝 rc=%s", rc)
 
@@ -410,7 +419,7 @@ class GizwitsAPI:
         if not mesh_id or not self._mqtt or not self._mqtt_connected:
             return
         payload = QUERY_PREFIX + mesh_id.encode("ascii") + QUERY_SUFFIX
-        cid = _mqtt_client_id(self.gizwits_uid)
+        cid = self._mqtt_client_id
         gw = self._mqtt_gateway.get("did") if self._mqtt_gateway else ""
         try:
             self._mqtt.publish(f"app2dev/{gw}/{cid}", payload, qos=0)

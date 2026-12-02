@@ -6,17 +6,14 @@ import logging
 
 from homeassistant.components.climate import (
     ClimateEntity,
-    UnitOfTemperature,
-)
-from homeassistant.components.climate.const import (
-    HVACMode,
     ClimateEntityFeature,
+    HVACMode,
     FAN_AUTO,
     FAN_LOW,
     FAN_MEDIUM,
     FAN_HIGH,
 )
-from homeassistant.const import ATTR_TEMPERATURE
+from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import DeviceInfo
